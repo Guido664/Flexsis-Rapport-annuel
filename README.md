@@ -18,6 +18,7 @@ flexsis-vercel/
 
 ## Deploy
 
+
 1. Pubblica questa cartella su un repository GitHub (o usa la CLI):
 
    ```bash
