@@ -236,6 +236,52 @@ _LOGO_B64 = (
 
 MESI_FR = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
            "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"]
+
+# Form servito DALLA FUNZIONE: in modalità backend framework i file statici
+# non vengono serviti, quindi l'HTML vive qui e non in un index.html separato
+FORM_HTML = """<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flexsis – Rapport annuel</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: "Segoe UI", system-ui, sans-serif; background: #f4f5f7; color: #222; }
+  .card { background: #fff; border-radius: 12px; box-shadow: 0 4px 24px rgba(0,0,0,.08);
+    padding: 32px; width: 100%; max-width: 420px; margin: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .logo { color: #d32f2f; }
+  p.sub { margin: 0 0 20px; color: #777; font-size: 13px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+  input { width: 100%; padding: 9px 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; }
+  input:focus { outline: 2px solid #d32f2f33; border-color: #d32f2f; }
+  button { width: 100%; margin-top: 20px; padding: 12px; border: 0; border-radius: 8px;
+    background: #d32f2f; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+  button:hover { background: #b71c1c; }
+  .note { margin-top: 14px; font-size: 12px; color: #888; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1><span class="logo">Flex</span>sis – Rapport annuel</h1>
+    <p class="sub">Générez le rapport de travail avec les 12 mois (un mois par page à l'impression).</p>
+    <form action="/api/genera" method="get">
+      <label for="anno">Année *</label>
+      <input id="anno" name="anno" type="number" min="1900" max="2999" required placeholder="Année">
+      <label for="entreprise">Entreprise</label>
+      <input id="entreprise" name="entreprise" type="text" placeholder="Entreprise">
+      <label for="collaborateur">Collaborateur</label>
+      <input id="collaborateur" name="collaborateur" type="text" placeholder="Collaborateur">
+      <label for="mission">Mission N°</label>
+      <input id="mission" name="mission" type="text" inputmode="numeric" placeholder="Mission N°">
+      <button type="submit">Générer et télécharger</button>
+    </form>
+    <p class="note">Le fichier s'appelle <b>Collaborateur_Année.xlsx</b>. Les champs laissés vides restent vides dans la feuille.</p>
+  </div>
+</body>
+</html>"""
 GIORNI_FR = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
 
 THIN, MEDIUM = Side(style="thin"), Side(style="medium")
@@ -437,9 +483,10 @@ app = FastAPI(title="Flexsis – Rapport annuel", docs_url="/api/docs", redoc_ur
 @app.get("/")
 def radice():
     # se il runtime monta l'app anche sulla root, rimanda al form statico
-    # (in produzione /index.html e' servito da Vercel come file statico)
-    from fastapi.responses import RedirectResponse
-    return RedirectResponse("/index.html")
+    # il form e' servito dalla funzione stessa: in modalita' backend framework
+    # i file statici non vengono serviti, l'HTML vive nella costante FORM_HTML
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(FORM_HTML)
 
 
 @app.exception_handler(Exception)
@@ -479,3 +526,36 @@ def genera(anno: int = 0, entreprise: str = "", collaborateur: str = "", mission
             "Cache-Control": "no-store",
         },
     )
+
+
+# Route catch-all REGISTRATA PER ULTIMA: qualunque percorso passi il runtime
+# (alcune versioni rimontano i path in modo imprevedibile), se c'e' un anno
+# valido nei parametri genera il file, altrimenti rimanda al form.
+from fastapi.responses import RedirectResponse
+
+
+@app.get("/{percorso:path}")
+def catch_all(percorso: str, anno: int = 0, entreprise: str = "",
+              collaborateur: str = "", mission: str = ""):
+    try:
+        anno_val = anno
+    except Exception:
+        anno_val = 0
+    if anno_val and 1900 <= anno_val <= 2999:
+        mission_val = None
+        if mission.strip():
+            try:
+                mission_val = int(mission.strip())
+            except ValueError:
+                pass
+        data, filename = genera_xlsx(anno_val, entreprise.strip(),
+                                     collaborateur.strip(), mission_val)
+        return Response(
+            content=data,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
+                "Cache-Control": "no-store",
+            },
+        )
+    return RedirectResponse("/")
