@@ -431,7 +431,15 @@ def genera_xlsx(anno, entreprise="", collaborateur="", mission=None):
     return buf.getvalue(), filename
 
 
-app = FastAPI(title="Flexsis – Rapport annuel")
+app = FastAPI(title="Flexsis – Rapport annuel", docs_url="/api/docs", redoc_url=None)
+
+
+@app.get("/")
+def radice():
+    # se il runtime monta l'app anche sulla root, rimanda al form statico
+    # (in produzione /index.html e' servito da Vercel come file statico)
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/index.html")
 
 
 @app.exception_handler(Exception)
@@ -446,11 +454,13 @@ async def errore_generico(request: Request, exc: Exception):
 
 
 @app.get("/api/health")
+@app.get("/health")
 def health():
     return {"status": "ok"}
 
 
 @app.get("/api/genera")
+@app.get("/genera")
 def genera(anno: int = 0, entreprise: str = "", collaborateur: str = "", mission: str = ""):
     if not anno or anno < 1900 or anno > 2999:
         raise HTTPException(status_code=400, detail="Année non valide (ex. 2026)")
