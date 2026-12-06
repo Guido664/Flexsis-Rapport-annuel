@@ -1,0 +1,9 @@
+[project]
+name = "flexsis-rapport"
+version = "1.0.0"
+description = "Rapport annuel Flexsis - generatore Excel"
+dependencies = [
+    "fastapi",
+    "openpyxl",
+    "Pillow",
+]
